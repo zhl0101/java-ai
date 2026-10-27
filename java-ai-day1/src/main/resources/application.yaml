@@ -1,19 +1,219 @@
 spring:
   ai:
     dashscope:
-      api-key: sk-e3c4be5fdcfa4a3c8845d88be144cb95   # 替换成你的真实 key
+      api-key: ${DASHSCOPE_API_KEY:sk-ws-H.YHMMHYM.Vi8C.MEUCIQC7Rh9gT--dSC3r4ZULLcuM9iaJZ852KiCDLN73tY3KNQIgOOW53dalCSdBn3eSbmMXcNuPtPnPi8kNBIw-f37txNc}
       chat:
         options:
-          model: qwen-max
+          model: deepseek-v4.1-flash-1017
       embedding:
         options:
-          model: text-embedding-v3            # 阿里百炼的 Embedding 模型，用于向量化
+          model: deepseek-v4.1-flash-1017           # 阿里百炼的 Embedding 模型，用于向量化
       # ⚠️ 超时配置请勿在此处设置，connection-timeout / read-timeout / write-timeout
       # 不是 DashScope 自动配置支持的属性，设置了也不会生效。
       # 超时配置请参见 HttpClientConfig.java 中通过自定义 RestClient.Builder 实现
+  servlet:
+    multipart:
+      max-file-size: 50MB                     # 单文件上限，支持上传文档 / 图片 / 视频
+      max-request-size: 100MB
 server:
   port: 9876
 logging:
   level:
     com.alibaba.cloud.ai: DEBUG
     org.springframework.ai: DEBUG
+    com.zhl.ai.javaaiday1: DEBUG
+
+# =====================================================================================
+# 多厂商模型 & 多模态生成配置
+#
+# 同一个厂商的不同接口地址通常各不相同，因此端点细化到能力级别，也支持按模型覆盖：
+#   文本接口：chat（Chat Completions）/ responses（Responses API）/ messages（Messages API）
+#   生成能力：image（文生图）、image.edit（P图）、video（文生视频）、
+#             video.image-to-video（图生视频）、video.edit（视频编辑）
+#   protocol: 可省略。省略或写成自定义名（如 alibianlian）时按 path 自动推断：
+#             path 含 /aigc/ 或 /tasks -> dashscope 原生异步协议，其余 -> openai 兼容协议
+#             文本接口的协议由接口形态决定：chat=Chat Completions、responses=Responses、messages=Messages
+#   path: 可写相对路径（与 base-url 拼接），也可直接写完整 URL（此时忽略 base-url）
+#   拼接时会自动去重：base-url 已含 /v1、/compatible-mode/v1 时不会重复拼接
+#   task-path: 异步任务轮询地址，占位符 {taskId} / {task_id} / {video_id} / {VIDEO_ID} 会替换成厂商任务号，
+#             {model} / {models} / {model_name} 会在解析阶段替换成当前模型名，替换值自动 URL 编码
+#   extra: 原样合并进厂商请求体，用于传递厂商私有参数；key 含 . 时展开为嵌套对象（如 extra_body.response_format）
+#          优先级高于适配层生成的同名字段，且同样适用于 image.edit / video.overrides 等细分节点
+#
+# 端点优先级（从高到低）：
+#   overrides.<模型名> > image.edit / video.image-to-video / video.edit > 能力 > 厂商 base-url > 协议默认值
+#
+# 未填写 api-key 的厂商不会参与调用，但不会影响启动；allow-empty-key: true 用于 Ollama 这类本地服务。
+# =====================================================================================
+app:
+  ai:
+    default-provider: agens              # 未显式指定厂商时使用
+    public-base-url: http://localhost:9876    # 生成结果的对外访问地址（图片/视频预览用）
+    media:
+      storage-dir: ./data                     # 生成结果与上传素材的本地存储根目录
+      task-store-dir: ./tasks                 # 生成任务记录目录（勿放在 storage-dir 下，避免被 /files/** 直接访问）
+      url-prefix: /files                      # 静态资源访问前缀，对应 {public-base-url}/files/**
+      image-source-mode: base64               # 上传图片传给厂商的方式：base64（本地开发）| url（需公网可访问）
+    providers:
+      # ---------------- 阿里百炼 MaaS 专属实例：同一厂商的多种接口，地址各不相同 ----------------
+      alibianlian:
+        enabled: false
+        api-key: ${DASHSCOPE_API_KEY:sk-ws-H.YHMMHYM.Vi8C.MEUCIQC7Rh9gT--dSC3r4ZULLcuM9iaJZ852KiCDLN73tY3KNQIgOOW53dalCSdBn3eSbmMXcNuPtPnPi8kNBIw-f37txNc}
+        base-url: https://ws-0jp731362r20opgt.cn-beijing.maas.aliyuncs.com
+        default-protocol: alibianlian          # 自定义协议名：生成能力按 path 自动推断，无需逐项声明
+        chat:                                  # 文本接口①：Chat Completions
+          path: /compatible-mode/v1/chat/completions
+          default-model: deepseek-v4.1-flash-1017
+          models: [ deepseek-v4.1-flash-1017]
+        responses:                             # 文本接口②：Responses API
+          path: /compatible-mode/v1/responses
+          default-model: deepseek-v4.1-flash-1017
+          models: [ deepseek-v4.1-flash-1017]
+        messages:                              # 文本接口③：Messages API（Anthropic 协议）
+          path: /compatible-mode/v1/messages
+          default-model: deepseek-v4.1-flash-1017
+          models: [ deepseek-v4.1-flash-1017]
+        image:                                 # 出图：兼容模式 images 接口（path 无 /aigc/，自动用 openai 兼容协议）
+          path: /compatible-mode/v1/images/generations
+          default-model: qwen-image-3.0
+          models: [ qwen-image-2.1-pro, qwen-image-3.0, qwen-image-3.0-pro ]
+          # edit:                                # 若该网关支持图生图（P图），取消注释
+          #   model: qwen-image-2.1-pro
+          #   path: /compatible-mode/v1/images/edits
+        video:                                 # 出视频：原生异步任务接口（path 含 /aigc/，自动用 dashscope 协议）
+          path: /api/v1/services/aigc/video-generation/video-synthesis
+          task-path: /api/v1/tasks/{taskId}
+          default-model: wan3.0-video-prime
+          models: [ wan3.0-video-prime ]
+          # image-to-video:
+          #   model: wan2.1-i2v-turbo
+          # edit:
+          #   model: wan2.1-vace-plus
+          #   function: video_repainting
+
+      # ---------------- 自定义厂商模板（示例：agens）----------------
+      # 新增厂商只加这一段配置，无需改 Java 代码；填好后重启，在 /ai/providers 可看到实际请求地址
+      agens:
+        enabled: true                        # 填好 base-url 与 api-key 后改为 true
+        base-url: ${AGENS_BASE_URL:https://api.agnes-ai.cn}
+        api-key: ${AGENS_API_KEY:sk-7Wui4OU6X3GGm9pX1p138BFrf3uuXkjVt32siGDXkzZlttBq}
+        # 仅生成能力用到协议：openai-compatible（OpenAI 兼容）| dashscope（阿里原生异步任务）
+        # 写成其它自定义名（如 agens）时按 path 推断：含 /aigc/ 或 /tasks → dashscope，否则走兼容协议
+        default-protocol: agens
+        chat:                                 # 文本接口①：Chat Completions
+          path: /v1/chat/completions          # 可写相对路径或完整 URL；与 base-url 的 /v1 等公共段自动去重
+          default-model: agnes-2.5-flash
+          models: [ agnes-3.0-flash ]
+        responses:                          # 文本接口②：Responses API（厂商支持时再打开）
+           path: /v1/responses
+           default-model: agnes-2.5-flash
+           models: [ agnes-3.0-flash ]
+        messages:                           # 文本接口③：Anthropic Messages 协议
+           path: /v1/messages
+           default-model: agnes-2.5-flash
+           models: [ agnes-2.5-flash ]
+        image:                                # 出图（文生图）
+          path: /v1/images/generations
+          default-model: agnes-image-2.1-flash   # 2.0-flash 当前账号分组不可用，默认改用 2.1
+          models: [ agnes-image-2.0-flash, agnes-image-2.1-flash, agnes-image-2.5-flash ]
+          extra:                              # 厂商要求显式声明输出格式，否则可能直接返回 base64
+            extra_body.response_format: url
+          # edit:                             # 修图，厂商要求功能参数时加 function
+          #   model: agens-image-edit
+          #   path: /v1/images/edits
+          # overrides:                        # 按模型覆盖地址，优先级最高
+          #   agens-image-pro:
+          #     path: /v2/images/generations
+        video:                                # 出视频；不需要视频能力就保持 enabled: false
+          enabled: true
+          path: /v1/videos                     # 提交：POST /v1/videos（OpenAI Videos 兼容）
+          task-path: /agnesapi?video_id={VIDEO_ID}&model_name={models}    # 查询：占位符在轮询时替换
+          default-model: agnes-video-2.5-flash
+          models: [ agnes-video-2.5-flash ]
+          extra:                               # 厂商私有参数：agnes-video-2.5-flash 仅支持 720P 档位
+            size: 720P                         # 画幅（aspect_ratio）由前端尺寸自动推算，无需配置
+          # image-to-video:
+          #   model: agens-i2v
+          #   path: /v1/videos/image-to-video
+          # edit:
+          #   model: agens-video-edit
+          #   path: /v1/videos/edit
+          #   function: video_repainting
+
+      # ---------------- OpenAI（对话 + Images API） ----------------
+      openai:
+        enabled: false                         # 有 key 时改为 true
+        base-url: https://api.openai.com       # 能力未配置 base-url 时的兜底
+        api-key: ${OPENAI_API_KEY:}
+        chat:
+          path: /v1/chat/completions
+          default-model: gpt-4o-mini
+          models: [ gpt-4o-mini, gpt-4o ]
+        image:
+          path: /v1/images/generations
+          default-model: gpt-image-1
+          models: [ gpt-image-1, dall-e-3 ]
+          edit:
+            model: gpt-image-1
+            path: /v1/images/edits
+        video:
+          enabled: false
+
+      # ---------------- DeepSeek（纯对话） ----------------
+      deepseek:
+        enabled: false
+        base-url: https://api.deepseek.com
+        api-key: ${DEEPSEEK_API_KEY:}
+        chat:
+          path: /v1/chat/completions           # 可省略，默认即此
+          default-model: deepseek-chat
+          models: [ deepseek-chat, deepseek-reasoner ]
+        image:
+          enabled: false
+        video:
+          enabled: false
+
+      # ---------------- 智谱 GLM（对话 + CogView 出图，路径不带 /v1） ----------------
+      zhipu:
+        enabled: false
+        base-url: https://open.bigmodel.cn/api/paas/v4
+        api-key: ${ZHIPU_API_KEY:}
+        chat:
+          path: /chat/completions
+          default-model: glm-4-plus
+          models: [ glm-4-plus, glm-4-air ]
+        image:
+          path: /images/generations
+          default-model: cogview-4
+          models: [ cogview-4 ]
+        video:
+          enabled: false
+
+      # ---------------- Moonshot（月之暗面） ----------------
+      moonshot:
+        enabled: false
+        base-url: https://api.moonshot.cn
+        api-key: ${MOONSHOT_API_KEY:}
+        chat:
+          path: /v1/chat/completions
+          default-model: moonshot-v1-8k
+          models: [ moonshot-v1-8k, moonshot-v1-32k ]
+        image:
+          enabled: false
+        video:
+          enabled: false
+
+      # ---------------- Ollama（本地部署，无需外网 key） ----------------
+      ollama:
+        enabled: false
+        base-url: http://localhost:11434
+        api-key: ollama
+        allow-empty-key: true
+        chat:
+          path: /v1/chat/completions
+          default-model: qwen2.5:7b
+          models: [ qwen2.5:7b, llama3.1:8b ]
+        image:
+          enabled: false
+        video:
+          enabled: false

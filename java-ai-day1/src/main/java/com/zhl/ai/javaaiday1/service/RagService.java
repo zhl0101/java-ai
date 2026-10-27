@@ -1,6 +1,5 @@
 package com.zhl.ai.javaaiday1.service;
 
-import com.alibaba.fastjson.JSON;
 import com.zhl.ai.javaaiday1.loader.DocumentLoader;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
@@ -37,23 +36,33 @@ public class RagService {
 
     @PostConstruct
     public void initVectorStore(){
-        log.info("========== ETL Pipeline 启动 ==========");
-        log.info("1️⃣ 从数据源加载原始文档 (Extract)");
-        List<Document> documents = documentLoader.loadDocuments();
-        log.info("2️⃣ 将长文档切分成语义完整的文本块 (Transform)");
+        // 向量库属于可选能力，初始化失败（如 API Key 无效、无网络）不应阻塞应用启动，
+        // 否则多模态生成等其它功能也无法使用
+        try {
+            log.info("========== ETL Pipeline 启动 ==========");
+            log.info("1️⃣ 从数据源加载原始文档 (Extract)");
+            List<Document> documents = documentLoader.loadDocuments();
+            if (documents.isEmpty()) {
+                log.warn("未加载到任何文档，跳过向量化流程");
+                return;
+            }
+            log.info("2️⃣ 将长文档切分成语义完整的文本块 (Transform)");
 
-        // TokenTextSplitter 智能分块器，基于 token 数量切分，自动在句子边界处截断
-        // chunkSize：每个分块的最大 token 数（默认 800）
-        // minChunkSizeChars：最小字符数（默认 350）
-        // overlap：相邻分块的重叠 token 数，防止语义割裂
-        TokenTextSplitter splitter = new TokenTextSplitter(500, 100, 5, 10000, true);
-        List<Document> chunks = splitter.apply(documents);
-        log.info("共切分为 {} 个文本块", chunks.size());
+            // TokenTextSplitter 智能分块器，基于 token 数量切分，自动在句子边界处截断
+            // chunkSize：每个分块的最大 token 数（默认 800）
+            // minChunkSizeChars：最小字符数（默认 350）
+            // overlap：相邻分块的重叠 token 数，防止语义割裂
+            TokenTextSplitter splitter = new TokenTextSplitter(500, 100, 5, 10000, true);
+            List<Document> chunks = splitter.apply(documents);
+            log.info("共切分为 {} 个文本块", chunks.size());
 
-        log.info("3️⃣ 将文本块向量化并存入向量数据库 (Load),内容：{}", JSON.toJSONString(chunks));
-        // vectorStore.add() 内部自动调用 embeddingModel.embed() 生成向量并存储
-        vectorStore.add(chunks);
-        log.info("✅ ETL Pipeline 完成！向量数据库已就绪，检索随时可用");
+            log.info("3️⃣ 将文本块向量化并存入向量数据库 (Load)");
+            // vectorStore.add() 内部自动调用 embeddingModel.embed() 生成向量并存储
+            vectorStore.add(chunks);
+            log.info("✅ ETL Pipeline 完成！向量数据库已就绪，检索随时可用");
+        } catch (Exception e) {
+            log.error("❌ ETL Pipeline 失败，RAG 问答将不可用（不影响其它功能）：{}", e.getMessage());
+        }
     }
 
     /**

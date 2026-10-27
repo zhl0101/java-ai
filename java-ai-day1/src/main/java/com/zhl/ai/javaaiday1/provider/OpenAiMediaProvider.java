@@ -2,6 +2,7 @@ package com.zhl.ai.javaaiday1.provider;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.zhl.ai.javaaiday1.config.AiProperties;
 import com.zhl.ai.javaaiday1.model.GenerationType;
 import com.zhl.ai.javaaiday1.model.MediaCommand;
 import com.zhl.ai.javaaiday1.model.MediaTarget;
@@ -51,21 +52,30 @@ public class OpenAiMediaProvider implements MediaProvider {
     private static final int DEFAULT_VIDEO_SECONDS = 5;
     /** 支持的画幅比例，用于从「宽*高」就近推导 aspect_ratio */
     private static final List<String> ASPECT_RATIOS = List.of("21:9", "16:9", "4:3", "1:1", "3:4", "9:16");
-    /** 提交失败时的重试策略：厂商队列满 / 限流属于瞬时错误，退避后有限次重试，避免一次抖动就浪费整次生成 */
-    private static final int SUBMIT_MAX_ATTEMPTS = 3;
-    private static final long SUBMIT_RETRY_DELAY_MS = 2000L;
-    /** 瞬时错误关键词：目标厂商（如 Agnes）在队列满 / 查得大勤时只返回自然语言提示，只能按文案识别 */
-    private static final List<String> RETRYABLE_HINTS = List.of(
-            "队列已满", "频繁", "稍后重试", "拥挤", "too many requests", "rate limit",
-            "queue", "busy", "timeout", "temporarily");
+    /** 厂商侧临时性错误的特征词：队列满、限流、服务繁忙，适合退避后重试 */
+    private static final List<String> TRANSIENT_KEYWORDS = List.of(
+            "队列已满", "稍后重试", "排队", "繁忙", "拥挤",
+            "queue is full", "queue full", "queue is busy", "queue_full",
+            "rate limit", "too many requests", "temporarily unavailable", "overloaded", "busy",
+            "timeout", "temporarily");
+    /** 重试间隔上限，避免单次请求阻塞过久 */
+    private static final long MAX_RETRY_DELAY_MS = 30_000L;
 
     private final ObjectMapper objectMapper;
     private final MediaStorageService storageService;
     private final RestClient restClient;
+    /** 首次失败后的最大重试次数（0 表示不重试） */
+    private final int submitRetries;
+    /** 首次重试间隔，后续按 2 倍递增 */
+    private final long submitRetryDelayMs;
 
-    public OpenAiMediaProvider(ObjectMapper objectMapper, MediaStorageService storageService) {
+    public OpenAiMediaProvider(ObjectMapper objectMapper, MediaStorageService storageService,
+                               AiProperties properties) {
         this.objectMapper = objectMapper;
         this.storageService = storageService;
+        AiProperties.Media media = properties.getMedia();
+        this.submitRetries = Math.max(0, media.getSubmitRetries());
+        this.submitRetryDelayMs = Math.max(0, media.getSubmitRetryDelayMs());
         HttpClient httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(15))
                 .build();
@@ -91,7 +101,8 @@ public class OpenAiMediaProvider implements MediaProvider {
             return ProviderResult.failure("缺少请求地址，请在配置中补充 base-url / path");
         }
 
-        for (int attempt = 1; ; attempt++) {
+        // 厂商侧队列满 / 限流属于临时错误：先退避重试，仍失败则标记为「可重试交给任务层排队」，而不是直接判失败
+        for (int attempt = 0; ; attempt++) {
             try {
                 if (target.type().isVideo()) {
                     return submitVideo(target, command);
@@ -106,19 +117,57 @@ public class OpenAiMediaProvider implements MediaProvider {
                 }
                 return ProviderResult.success(urls);
             } catch (RestClientResponseException e) {
+                log.warn("OpenAI 兼容接口调用失败：{} {}", e.getStatusCode(), e.getResponseBodyAsString());
                 String message = extractErrorMessage(e.getResponseBodyAsString(), e.getMessage());
-                if (attempt < SUBMIT_MAX_ATTEMPTS && isRetryable(e.getStatusCode().value(), message)) {
-                    log.warn("提交失败（第 {}/{} 次），{} ms 后重试：{}",
-                            attempt, SUBMIT_MAX_ATTEMPTS, SUBMIT_RETRY_DELAY_MS * attempt, message);
-                    sleepQuietly(SUBMIT_RETRY_DELAY_MS * attempt);
+                boolean transientError = isTransientError(e, message);
+                if (transientError && attempt < submitRetries) {
+                    if (!backoff(attempt, message)) {
+                        return ProviderResult.failure(message);
+                    }
                     continue;
                 }
+                if (transientError && submitRetries > 0) {
+                    message = "厂商队列繁忙，已自动重试 " + submitRetries + " 次仍失败：" + message;
+                }
                 log.warn("OpenAI 兼容接口调用失败：{}", message);
-                return ProviderResult.failure(message);
+                // 标记为可重试，交由任务层排队重复提交，而不是直接判死
+                return transientError ? ProviderResult.retryableFailure(message) : ProviderResult.failure(message);
             } catch (Exception e) {
                 log.error("OpenAI 兼容接口调用异常", e);
                 return ProviderResult.failure("调用生成接口失败：" + e.getMessage());
             }
+        }
+    }
+
+    /**
+     * 是否为可重试的临时性错误：429 / 5xx，或厂商提示队列满、限流、服务繁忙
+     */
+    private boolean isTransientError(RestClientResponseException e, String message) {
+        int status = e.getStatusCode().value();
+        if (status == 408 || status == 429 || status >= 500) {
+            return true;
+        }
+        String lower = message == null ? "" : message.toLowerCase(Locale.ROOT);
+        for (String keyword : TRANSIENT_KEYWORDS) {
+            if (lower.contains(keyword)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 指数退避等待：成功返回 true，线程被中断返回 false（不再重试）
+     */
+    private boolean backoff(int attempt, String message) {
+        long delay = Math.min(MAX_RETRY_DELAY_MS, submitRetryDelayMs * (1L << attempt));
+        log.warn("厂商侧临时错误，{} 毫秒后进行第 {}/{} 次重试：{}", delay, attempt + 1, submitRetries, message);
+        try {
+            Thread.sleep(delay);
+            return true;
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return false;
         }
     }
 
@@ -191,6 +240,8 @@ public class OpenAiMediaProvider implements MediaProvider {
     private ProviderResult submitVideo(MediaTarget target, MediaCommand command) {
         Map<String, Object> body = videoBody(target, command);
         log.info("请求 OpenAI 兼容视频生成：{} model={} type={}", target.url(), command.getModel(), command.getType());
+        // 打印实际请求体，便于与厂商文档的示例逐字段比对
+        log.debug("视频请求体：{}", body);
         JsonNode response = restClient.post()
                 .uri(target.url())
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + target.provider().apiKeyOrDefault())
@@ -199,10 +250,10 @@ public class OpenAiMediaProvider implements MediaProvider {
                 .retrieve()
                 .body(JsonNode.class);
 
-        log.info("请求 OpenAI 兼容视频生成：{} model={} type={} response={}", target.url(), command.getModel(), command.getType(), response);
         if (response == null) {
             return ProviderResult.failure("视频接口返回空响应");
         }
+        log.info("视频接口返回：{}", response);
         String status = textOf(response, "status");
         if (status != null && isFailed(status.toLowerCase(Locale.ROOT))) {
             return ProviderResult.failure(errorText(response, "视频任务创建失败"));
@@ -228,7 +279,7 @@ public class OpenAiMediaProvider implements MediaProvider {
         body.put("prompt", command.getPrompt());
         body.put("mode", videoMode(command.getType()));
         body.put("seconds", videoSeconds(command.getDuration()));
-        body.put("n", 1);
+        // 视频接口固定生成 1 条，不发送 n 字段（Agnes / OpenAI Videos 示例均不携带）
         int[] widthHeight = parseSize(command.getSize());
         body.put("size", widthHeight == null ? DEFAULT_VIDEO_SIZE : widthHeight[0] + "x" + widthHeight[1]);
         body.put("aspect_ratio", aspectRatioOf(command.getSize()));
@@ -279,15 +330,7 @@ public class OpenAiMediaProvider implements MediaProvider {
             return false;
         }
         String lower = message.toLowerCase(Locale.ROOT);
-        return RETRYABLE_HINTS.stream().anyMatch(lower::contains);
-    }
-
-    private void sleepQuietly(long millis) {
-        try {
-            Thread.sleep(millis);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
+        return TRANSIENT_KEYWORDS.stream().anyMatch(lower::contains);
     }
 
     private boolean isFailed(String lowerStatus) {

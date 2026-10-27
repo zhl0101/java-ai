@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="ClaudeCodeTabState">
+    <option name="tabSessions">
+      <map>
+        <entry key="0">
+          <value>
+            <TabSessionState>
+              <option name="projectPath" value="$PROJECT_DIR$" />
+              <option name="provider" value="claude" />
+              <option name="sessionId" value="336f96ea-8800-4272-9956-5330311cb4ce" />
+              <option name="cwd" value="$PROJECT_DIR$" />
+              <option name="model" value="claude-opus-5" />
+              <option name="permissionMode" value="default" />
+              <option name="claudeSupplierId" value="316a7122-f43a-461e-8bec-aa9107b25bd0" />
+              <option name="codexSupplierId" value="722a4500-70bb-43a1-ba75-695dce0d32f6" />
+              <option name="ompApprovalMode" value="" />
+              <option name="reviewTargetId" value="95dbbaef-6bb8-4cae-a089-eed6852f225a" />
+            </TabSessionState>
+          </value>
+        </entry>
+      </map>
+    </option>
+  </component>
+</project>

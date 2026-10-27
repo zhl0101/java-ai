@@ -25,6 +25,9 @@ public class ProviderResult {
 
     private String error;
 
+    /** 是否属于厂商侧临时错误（队列满 / 限流），可由调用方稍后重试 */
+    private boolean retryable;
+
     public static ProviderResult pending(String taskId) {
         return ProviderResult.builder()
                 .taskId(taskId)
@@ -58,6 +61,19 @@ public class ProviderResult {
                 .status(null)
                 .urls(new ArrayList<>())
                 .error(error)
+                .build();
+    }
+
+    /**
+     * 临时性失败：本次调用失败，但稍后重试可能成功（如提交阶段厂商队列满），
+     * 由任务层转后台排队重提，与查询阶段的瞬时失败（{@link #retryable}）区分
+     */
+    public static ProviderResult retryableFailure(String error) {
+        return ProviderResult.builder()
+                .status(TaskStatus.FAILED)
+                .urls(new ArrayList<>())
+                .error(error)
+                .retryable(true)
                 .build();
     }
 }

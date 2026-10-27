@@ -6,7 +6,7 @@ spring:
     # 全局 ChatClient 见 ToolConfig.java，按 app.ai.providers.<默认厂商>.chat（OpenAI 兼容协议）构建。
     dashscope:
       base-url: ${AGENS_BASE_URL:https://api.agnes-ai.cn}
-      api-key: ${DASHSCOPE_API_KEY:sk-7Wui4OU6X3GGm9pX1p138BFrf3uuXkjVt32siGDXkzZlttBq}
+      api-key: ${AGENS_API_KEY:sk-7Wui4OU6X3GGm9pX1p138BFrf3uuXkjVt32siGDXkzZlttBq}
       chat:
         options:
           model: agnes-3.0-flash
@@ -54,7 +54,7 @@ logging:
 # =====================================================================================
 app:
   ai:
-    default-provider: agens              # 未显式指定厂商时使用
+    default-provider: siliconflow              # 未显式指定厂商时使用
     public-base-url: http://localhost:9876    # 生成结果的对外访问地址（图片/视频预览用）
     media:
       storage-dir: ./data                     # 生成结果与上传素材的本地存储根目录
@@ -64,6 +64,10 @@ app:
       # 同一任务向厂商查询状态的最小间隔（秒）：视频排队 + 生成常需 5~10 分钟，
       # 间隔太小会频繁打到厂商并触发「查询过于频繁」；前端高频/多标签页轮询也会被这个值合并
       min-query-interval-seconds: 10
+      submit-retries: 3                       # 厂商报队列满 / 限流（429、5xx）时的自动重试次数，0 表示不重试
+      submit-retry-delay-ms: 5000             # 首次重试间隔，后续按 2 倍递增（5s → 10s → 20s，单次上限 30s）
+      queue-retry-window-ms: 600000           # 重试后仍队列满时，任务转后台排队重提的最长等待（10 分钟），0 关闭
+      queue-retry-delay-ms: 20000             # 后台排队重提间隔
     providers:
       # ---------------- 阿里百炼 MaaS 专属实例：同一厂商的多种接口，地址各不相同 ----------------
 #      alibianlian:
@@ -106,7 +110,7 @@ app:
       agens:
         enabled: true                        # 填好 base-url 与 api-key 后改为 true
         base-url: ${AGENS_BASE_URL:https://api.agnes-ai.cn}
-        api-key: ${AGENS_API_KEY:sk-7Wui4OU6X3GGm9pX1p138BFrf3uuXkjVt32siGDXkzZlttBq}
+        api-key: ${AGENS_API_KEY:sk-xxx}
         # 仅生成能力用到协议：openai-compatible（OpenAI 兼容）| dashscope（阿里原生异步任务）
         # 写成其它自定义名（如 agens）时按 path 推断：含 /aigc/ 或 /tasks → dashscope，否则走兼容协议
         default-protocol: agens
@@ -149,6 +153,39 @@ app:
           #   model: agens-video-edit
           #   path: /v1/videos/edit
           #   function: video_repainting
+
+      #  ---------------- 硅基流动（对话 + Images API） ----------------
+      siliconflow:
+        enabled: true                        # 填好 base-url 与 api-key 后改为 true
+        base-url: ${AGENS_BASE_URL:https://api.siliconflow.cn}
+        api-key: ${AGENS_API_KEY:sk-xxx}
+        default-protocol: siliconflow
+        chat: # 文本接口①：Chat Completions
+          path: /v1/chat/completions          # 可写相对路径或完整 URL；与 base-url 的 /v1 等公共段自动去重
+          default-model: XingChenAGI/Xing4.1-Preview
+          models: [ XingChenAGI/Xing4.0-29B ]
+        responses: # 文本接口②：Responses API（厂商支持时再打开）
+          path: /v1/responses
+          default-model: XingChenAGI/Xing4.1-Preview
+          models: [ XingChenAGI/Xing4.0-29B ]
+        messages: # 文本接口③：Anthropic Messages 协议
+          path: /v1/messages
+          default-model: XingChenAGI/Xing4.1-Preview
+          models: [ XingChenAGI/Xing4.0-29B ]
+        image: # 出图（文生图）
+          path: /v1/images/generations
+          default-model: Kwai-Kolors/Kolors   # 2.0-flash 当前账号分组不可用，默认改用 2.1
+          models: [ Kwai-Kolors/Kolors ]
+          extra: # 厂商要求显式声明输出格式，否则可能直接返回 base64
+            extra_body.response_format: url
+        video:
+          enabled: true
+          path: /v1/videos
+          task-path: /agnesapi?video_id={VIDEO_ID}&model_name={models}
+          default-model: Kwai-Kolors/Kolors
+          models: [ Kwai-Kolors/Kolors ]
+          extra:
+            size: 720P
 
       # ---------------- OpenAI（对话 + Images API） ----------------
       openai:

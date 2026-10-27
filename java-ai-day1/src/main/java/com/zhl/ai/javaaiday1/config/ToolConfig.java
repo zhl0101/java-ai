@@ -1,5 +1,6 @@
 package com.zhl.ai.javaaiday1.config;
 
+import com.zhl.ai.javaaiday1.provider.EndpointResolver;
 import com.zhl.ai.javaaiday1.provider.OpenAiChatTextProvider;
 import com.zhl.ai.javaaiday1.service.CalculatorToolService;
 import com.zhl.ai.javaaiday1.service.ChatModelRegistry;
@@ -36,6 +37,12 @@ public class ToolConfig {
                                  CalculatorToolService calculatorTool,
                                  WeatherService weather) {
         ChatModelRegistry.Resolved resolved = chatModelRegistry.resolve(null, null, null);
+
+        // ChatClient 仅支持 OpenAI 兼容的 chat 接口，避免配置了其它协议的厂商时静默走错协议
+        if (!EndpointResolver.PROTOCOL_OPENAI.equals(resolved.target().protocol())) {
+            throw new IllegalStateException("ChatClient 仅支持 OpenAI 兼容的 chat 接口，厂商 ["
+                    + resolved.providerId() + "] 解析出的协议为 " + resolved.target().protocol());
+        }
 
         // 将两个工具服务中的 @Tool 方法转换为 ToolCallback 数组
         ToolCallback[] toolCallbacks = MethodToolCallbackProvider.builder()

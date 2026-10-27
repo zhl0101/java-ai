@@ -1,22 +1,206 @@
 {
-  "tasks": [
-    {
-      "id": "7e23dc77cf214e3faaedcb7ee694eee1",
-      "type": "VIDEO",
-      "provider": "agens",
-      "model": "agnes-video-2.5-flash",
-      "prompt": "一位拥有黑色长发的少年（哪吒），身披火焰纹样的红色肚兜，脚踏两团燃烧的金色风火轮，手持燃烧的火尖枪，周身环绕着赤红的龙形灵焰。场景为狂风骤雨的神话战场，背景是崩塌的古老神庙与翻涌的暗紫色雷云，画面中央上方浮现出巨大的金色篆书“闹海”。镜头从低角度快速仰视推进，聚焦少年逆天的眼神和手中的长枪，特效粒子飞溅，整体采用高饱和度的日式动漫风格，充满热血与反叛张力。",
-      "providerTaskId": "task_A1C89PY2yOtrj2dSIHq4ud3EK0phHeXc",
-      "status": "SUCCEEDED",
-      "urls": [
-        "http://localhost:9876/files/media/videos/20261028/18e62752c250452eb355bf814fc3dca1.mp4"
-      ],
-      "error": null,
-      "createdAt": "2026-10-28T14:16:49.674891Z",
-      "updatedAt": "2026-10-28T14:26:28.333742Z"
-    }
-  ],
-  "taskUrls": {
-    "7e23dc77cf214e3faaedcb7ee694eee1": "https://api.agnes-ai.cn/agnesapi?video_id={VIDEO_ID}&model_name=agnes-video-2.5-flash"
+  "tasks" : [ {
+    "id" : "1f1a4139c38844b9a8febe4ebb258045",
+    "type" : "IMAGE",
+    "provider" : "alibianlian",
+    "model" : "qwen-image-3.0",
+    "prompt" : "一幅静谧的冬日雪景图：画面主体是一片被厚厚白雪覆盖的针叶林与起伏山丘，前景有一棵挂满冰霜的落叶松，枝条上堆着蓬松的积雪，几粒细小的雪晶在空气中飘散；中景是一条结冰的小溪蜿蜒穿过雪原，冰面反射着柔和的冷蓝色天光；远景是渐次隐入淡雾的雪山轮廓。整体风格为写实摄影与轻手绘插画融合的唯美感，色调以冷蓝、雪白与暖橘色的夕照微光形成冷暖对比，构图采用低地平线的大景深横向布局，左侧留白以突出雪原的辽阔与宁静，光线为冬日清晨的低角度侧逆光，柔和漫射，雪面呈现细腻的高光与淡蓝阴影，空气感通透，画面干净、清新、治愈。",
+    "providerTaskId" : null,
+    "status" : "SUCCEEDED",
+    "urls" : [ "https://dashscope-a717.oss-accelerate.aliyuncs.com/1d/ac/20261027/010b2f0f/39f6a5ae-d1b7-9960-9311-6f350c61093a_qwen_image3_serving_output_0.png?Expires=1793157270&OSSAccessKeyId=3MxWRLMhBfO1M9n0ZKePfP7wXXO&Signature=AT%2B8QZUsAi%2Bx%2Bn%2BdT0Vp3ThLXtA%3D" ],
+    "error" : null,
+    "createdAt" : "2026-10-27T03:13:34.886651Z",
+    "updatedAt" : "2026-10-27T03:14:30.973976Z"
+  }, {
+    "id" : "26f8c88472e443e2ba8348808a75055b",
+    "type" : "VIDEO",
+    "provider" : "alibianlian",
+    "model" : "wan3.0-video-prime",
+    "prompt" : "动漫风格的史诗开场：神话三大反骨仔——孙悟空、哪吒、杨戬——并肩踏入一道撕裂天地的异世裂隙。画面为赛璐璐动画质感，粗线条描边，高饱和撞色。孙悟空肩扛金箍棒、毛发带金色高光，眼神狂傲；哪吒脚踩风火轮、混天绫在身后翻卷，红莲火焰在瞳中跳动；杨戬银甲披身、三尖两刃刀斜指地面，额间天眼泛出冷蓝光。脚下是破碎的云海与悬浮残垣，身后裂隙内是霓虹赛博与古神佛龛交错的异世界景象。构图采用低角度仰拍，三人呈三角站位从画面中央向前走来，风压吹动衣袂与披风。光线为逆光加轮廓光，紫金色天光从裂隙中倾泻，地面反射虚空碎光。镜头运动：起始由裂隙深处快速穿越推镜冲出，随后急速拉至低角度仰拍，跟随三人向前推进的同时缓缓环绕半圈，末帧定格在三人并肩抬头仰视异世界的剪影，粒子与火星向前飞掠，带轻微镜头抖动与速度线。",
+    "providerTaskId" : "5b6c7589-35e2-4dfe-91e1-fe63f6d0af7f",
+    "status" : "SUCCEEDED",
+    "urls" : [ "https://dashscope-a717.oss-accelerate.aliyuncs.com/1d/a8/20261027/4762c10d/66f17b02ac8e46019296b575fc133927-metadata_DpFX93Cy_bc2569cdf6cb.mp4?Expires=1793157603&OSSAccessKeyId=3MxWRLMhBfO1M9n0ZKePfP7wXXO&Signature=EamvNotkE%2F1Wv0xsX0oFsHQLAAk%3D" ],
+    "error" : null,
+    "createdAt" : "2026-10-27T03:17:27.610665Z",
+    "updatedAt" : "2026-10-27T03:20:07.980324Z"
+  }, {
+    "id" : "84808f31da2747199745b40d21a3353e",
+    "type" : "IMAGE",
+    "provider" : "alibianlian",
+    "model" : "qwen-image-3.0",
+    "prompt" : "赛璐璐动画质感的史诗级动漫开场主视觉，粗线条描边、高饱和撞色，霓虹电光与古神金光强烈对撞。画面中央，神话三大反骨仔并肩踏入一道撕裂天地的巨大异世裂隙：孙悟空肩扛金箍棒，毛发带金色高光，金瞳狂傲锐利，战甲披风猎猎；哪吒脚踩风火轮，混天绫在身后翻卷如火龙，红莲火焰在瞳孔中跳动；杨戬银甲披身，三尖两刃刀斜指地面，额间天眼泛出冷蓝光。三人呈稳固三角站位，从画面中央向前走来，低角度仰拍强化压迫感与英雄气势，风压吹动衣袂、披风与发丝。脚下是破碎云海与悬浮残垣，身后裂隙内部呈现霓虹赛博都市与古佛神龛交错的异世界奇景，紫蓝电光、赤金火焰与青白神光形成高对比撞色。电影级广角构图，强烈边缘光与体积光，空气中漂浮尘埃与火星粒子。生成三张同一场景的连贯画面：第一张为三人并肩低角度全景主视觉，第二张为孙悟空肩扛金箍棒的仰拍半身特写，第三张为哪吒与杨戬并立、风火轮烈焰与天眼冷蓝光交汇的双人构图；整体保持统一画风、角色造型与裂隙背景。",
+    "providerTaskId" : null,
+    "status" : "SUCCEEDED",
+    "urls" : [ "https://dashscope-a717.oss-accelerate.aliyuncs.com/1d/57/20261027/010b2f0f/0ae56c4b-0fbe-9047-82c3-28fd808ba3f7_qwen_image3_serving_output_0.png?Expires=1793157684&OSSAccessKeyId=3MxWRLMhBfO1M9n0ZKePfP7wXXO&Signature=%2FZuBR8AQxuOfmkheQXHe2Pwf0zk%3D" ],
+    "error" : null,
+    "createdAt" : "2026-10-27T03:19:52.255384Z",
+    "updatedAt" : "2026-10-27T03:21:25.457814Z"
+  }, {
+    "id" : "486530dd176d459aabec130873a0b79e",
+    "type" : "IMAGE",
+    "provider" : "agens",
+    "model" : "agnes-image-2.5-flash",
+    "prompt" : "一幅梦幻的抽象数字艺术作品，画面主体由流动的彩色光带交织而成，色彩以紫罗兰、青蓝和玫红为主，背景是深邃的星空，点缀着闪烁的星尘粒子，构图居中对称，光线柔和且带有霓虹般的辉光效果，整体风格现代科幻，充满未来感与神秘气息",
+    "providerTaskId" : null,
+    "status" : "SUCCEEDED",
+    "urls" : [ "http://localhost:9876/files/media/images/20261027/5cac9507bc35490dacdc1f01064bea51.png" ],
+    "error" : null,
+    "createdAt" : "2026-10-27T06:27:29.373549Z",
+    "updatedAt" : "2026-10-27T06:27:39.855193Z"
+  }, {
+    "id" : "6115ab305c7845c6a19d15a80ad5cb9c",
+    "type" : "IMAGE",
+    "provider" : "agens",
+    "model" : "agnes-image-2.5-flash",
+    "prompt" : "一幅充满奇幻色彩的抽象艺术画作，画面中央是一棵由发光的水晶构成的参天大树，树冠延伸到星空之中，周围环绕着漂浮的岛屿和神秘的光点，整体风格梦幻而富有想象力，色彩以深蓝和紫色为主调，点缀着金色和银色的光芒，构图饱满且富有层次感，光线柔和而神秘，营造出一种超脱现实的氛围",
+    "providerTaskId" : null,
+    "status" : "SUCCEEDED",
+    "urls" : [ "http://localhost:9876/files/media/images/20261027/331cc4c3d60a42e1a3b606499d3ca339.png" ],
+    "error" : null,
+    "createdAt" : "2026-10-27T06:31:20.710558Z",
+    "updatedAt" : "2026-10-27T06:31:28.783335Z"
+  }, {
+    "id" : "29f5da849d1f47f49d4f11f33c8afdb0",
+    "type" : "IMAGE",
+    "provider" : "agens",
+    "model" : "agnes-image-2.5-flash",
+    "prompt" : "中国神话人物系列图，风格为东方玄幻水墨与数字绘画结合。第一张：盘古开天辟地，手持巨斧，背景为混沌初开的天地，气势磅礴，色调深沉神秘；第二张：女娲造人，温柔地捏制泥土小人，周围环绕着新生生命的光晕，画面温暖柔和；第三张：后羿射日，身披战甲，拉弓瞄准天空中熊熊燃烧的多个太阳，背景为干旱大地，光线强烈刺眼；第四张：嫦娥奔月，身着飘逸广袖仙裙，飞向皎洁明月，月光洒落，梦幻唯美；第五张：哪吒闹海，脚踏风火轮，手持火尖枪，周围海浪翻涌，充满动感与力量。整体构图精美，细节丰富，突出神话史诗感。",
+    "providerTaskId" : null,
+    "status" : "SUCCEEDED",
+    "urls" : [ "http://localhost:9876/files/media/images/20261027/98e99f2b1a36499bb81492f4d623b583.png" ],
+    "error" : null,
+    "createdAt" : "2026-10-27T06:57:30.415241Z",
+    "updatedAt" : "2026-10-27T06:57:39.847835Z"
+  }, {
+    "id" : "fe1279abefd54d95ba8ce6e3cdf9d838",
+    "type" : "VIDEO",
+    "provider" : "agens",
+    "model" : "agnes-video-2.5-flash",
+    "prompt" : "中国神话风格，一位仙风道骨的神话人物悬浮于云海之上，身披流光溢彩的长袍，手持法杖，周身环绕着金色符文与缭绕的仙气。背景是浩瀚的星空与翻涌的云海，远处隐约可见仙山楼阁。画面采用史诗级电影质感，色彩华丽梦幻，光影柔和而神圣。镜头从人物面部特写缓慢拉远，同时微微上升，展现出宏大的神话场景和磅礴气势。",
+    "providerTaskId" : null,
+    "status" : "FAILED",
+    "urls" : [ ],
+    "error" : "视频队列已满，请稍后重试 (request id: 202610270658312802733535Qn4FSFW)",
+    "createdAt" : "2026-10-27T06:58:31.140731Z",
+    "updatedAt" : "2026-10-27T06:58:31.262849Z"
+  }, {
+    "id" : "004607078596489787a917fa2c2bdab7",
+    "type" : "VIDEO",
+    "provider" : "agens",
+    "model" : "agnes-video-2.5-flash",
+    "prompt" : "一位威严的中国神话仙人形象，飘逸的长发随风舞动，身穿绣有金色云纹的白色长袍，悬浮在云雾缭绕的仙境之中，背景是璀璨的星空与若隐若现的古老宫殿，仙气缥缈，镜头缓慢推进，聚焦于仙人庄严的面容和飘动的衣袂，电影质感，梦幻光影，高分辨率，细节丰富",
+    "providerTaskId" : null,
+    "status" : "FAILED",
+    "urls" : [ ],
+    "error" : "视频队列已满，请稍后重试 (request id: 20261027065858828936033BqUDMVTK)",
+    "createdAt" : "2026-10-27T06:58:58.744814Z",
+    "updatedAt" : "2026-10-27T06:59:00.892511Z"
+  }, {
+    "id" : "8fb24dcde9b44402acb60320fc9f937e",
+    "type" : "VIDEO",
+    "provider" : "agens",
+    "model" : "agnes-video-2.5-flash",
+    "prompt" : "中国神话风格，一位仙风道骨的神祇立于云雾缭绕的九天之上，身披流光溢彩的锦绣长袍，头戴玉冠，手持法器，背后隐约浮现古老符文与祥瑞神兽虚影。画面采用电影级质感，光影柔和梦幻，色调以金色、青色和白色为主，营造神圣庄严的氛围。构图居中对称，人物占据画面主体，背景为层叠云海与若隐若现的昆仑山巅。镜头缓慢向前推进，同时轻微环绕人物旋转，展现其威严姿态与周身飘动的衣袂，最后以仰角镜头拉升，凸显神祇凌驾云端的宏大气势。",
+    "providerTaskId" : null,
+    "status" : "FAILED",
+    "urls" : [ ],
+    "error" : "视频队列已满，请稍后重试 (request id: 20261027065927141571640Zrp6nuwE)",
+    "createdAt" : "2026-10-27T06:59:27.061827Z",
+    "updatedAt" : "2026-10-27T06:59:27.118163Z"
+  }, {
+    "id" : "e4ad839440074b4bb9b9d0223fae65be",
+    "type" : "VIDEO",
+    "provider" : "agens",
+    "model" : "agnes-video-2.5-flash",
+    "prompt" : "一位威严的中国神话仙人，身披飘逸的金色长袍，长发在风中飞舞，面容神圣庄严，眼神深邃有力。背景是云雾缭绕的仙山云海，远处有模糊的宫殿剪影，空中飘浮着灵气光点。画面采用电影感构图，中心对称，低角度仰拍突出神性。光线为柔和的顶光与侧逆光结合，营造出神圣朦胧的氛围，色调以金、白、淡蓝为主。镜头缓慢向上推进，云雾流动，人物衣袂飘扬，增强动态神韵。",
+    "providerTaskId" : null,
+    "status" : "FAILED",
+    "urls" : [ ],
+    "error" : "视频队列已满，请稍后重试 (request id: 2026102707194861790511VWOO4d5a)",
+    "createdAt" : "2026-10-27T07:19:47.939980Z",
+    "updatedAt" : "2026-10-27T07:19:48.181697Z"
+  }, {
+    "id" : "b4daa8a613cd429294cfe097dafb2e95",
+    "type" : "VIDEO",
+    "provider" : "agens",
+    "model" : "agnes-video-2.5-flash",
+    "prompt" : "一位威严的中国神话仙人，身披飘逸的金色长袍，长发在风中飞舞，面容神圣庄严，眼神深邃有力。背景是云雾缭绕的仙山云海，远处有模糊的宫殿剪影，空中飘浮着灵气光点。画面采用电影感构图，中心对称，低角度仰拍突出神性。光线为柔和的顶光与侧逆光结合，营造出神圣朦胧的氛围，色调以金、白、淡蓝为主。镜头缓慢向上推进，云雾流动，人物衣袂飘扬，增强动态神韵。",
+    "providerTaskId" : null,
+    "status" : "FAILED",
+    "urls" : [ ],
+    "error" : "厂商队列繁忙，已自动重试 3 次仍失败：视频队列已满，请稍后重试 (request id: 20261027073331444093286KLYDFEa9)",
+    "createdAt" : "2026-10-27T07:32:56.143316Z",
+    "updatedAt" : "2026-10-27T07:33:31.434095Z"
+  }, {
+    "id" : "febdd233a8a44e49a9c9291069b11635",
+    "type" : "VIDEO",
+    "provider" : "agens",
+    "model" : "agnes-video-2.5-flash",
+    "prompt" : "一个充满未来科技感的动态场景，一只机械手掌缓缓张开，掌心凝聚着闪烁的蓝色数据光芒，周围环绕着流动的全息代码和信息图表。画面采用赛博朋克风格，冷色调为主，配合霓虹光影效果。镜头从特写机械手掌开始，缓慢向后拉远并旋转，展现出广阔的城市天际线和漂浮的数据流，最后聚焦于光芒中心的数字核心，营造出强烈的视觉冲击力和科技感氛围。",
+    "providerTaskId" : null,
+    "status" : "FAILED",
+    "urls" : [ ],
+    "error" : "厂商队列繁忙，已自动重试 3 次仍失败：视频队列已满，请稍后重试 (request id: 20261027074736698744410Xj7KnKsk)",
+    "createdAt" : "2026-10-27T07:47:01.380254Z",
+    "updatedAt" : "2026-10-27T07:47:36.683052Z"
+  }, {
+    "id" : "95f1dae36a4545c1bd890dab9a870c1e",
+    "type" : "VIDEO",
+    "provider" : "agens",
+    "model" : "agnes-video-2.5-flash",
+    "prompt" : "生成一个视频",
+    "providerTaskId" : null,
+    "status" : "FAILED",
+    "urls" : [ ],
+    "error" : "厂商队列繁忙，已自动重试 3 次仍失败：视频队列已满，请稍后重试 (request id: 20261027075005558231849VELT0Z8j)",
+    "createdAt" : "2026-10-27T07:49:30.242471Z",
+    "updatedAt" : "2026-10-27T07:50:05.589593Z"
+  }, {
+    "id" : "7e23dc77cf214e3faaedcb7ee694eee1",
+    "type" : "VIDEO",
+    "provider" : "agens",
+    "model" : "agnes-video-2.5-flash",
+    "prompt" : "一位拥有黑色长发的少年（哪吒），身披火焰纹样的红色肚兜，脚踏两团燃烧的金色风火轮，手持燃烧的火尖枪，周身环绕着赤红的龙形灵焰。场景为狂风骤雨的神话战场，背景是崩塌的古老神庙与翻涌的暗紫色雷云，画面中央上方浮现出巨大的金色篆书“闹海”。镜头从低角度快速仰视推进，聚焦少年逆天的眼神和手中的长枪，特效粒子飞溅，整体采用高饱和度的日式动漫风格，充满热血与反叛张力。",
+    "providerTaskId" : "task_A1C89PY2yOtrj2dSIHq4ud3EK0phHeXc",
+    "status" : "SUCCEEDED",
+    "urls" : [ "http://localhost:9876/files/media/videos/20261028/18e62752c250452eb355bf814fc3dca1.mp4" ],
+    "error" : null,
+    "createdAt" : "2026-10-28T14:16:49.674891Z",
+    "updatedAt" : "2026-10-28T14:26:28.333742Z"
+  }, {
+    "id" : "85aa4f32cbca46cfa1ff50ce76f97e21",
+    "type" : "IMAGE",
+    "provider" : "siliconflow",
+    "model" : "Kwai-Kolors/Kolors",
+    "prompt" : "一幅充满未来科技感的数字艺术画面：主体是一座悬浮在深邃夜空中的全息数据核心，由流动的光纤与半透明晶体构成，表面流转着蓝色与紫色的能量纹路；周围环绕着环绕飞行的光粒子与悬浮的几何数据面板，背景是隐约可见的未来城市天际线与网格状数字地面；整体采用赛博朋克风格，冷色调蓝光为主，点缀霓虹青色与品红高光；构图为中心对称式，数据核心位于视觉中心，前景有虚化的光斑景深；光线来自核心自发光与顶部投射的体积光，营造神秘而先进的氛围。",
+    "providerTaskId" : null,
+    "status" : "SUCCEEDED",
+    "urls" : [ "http://localhost:9876/files/media/images/20261203/99d632bcbf9a45bd9d549e7d04eb21dc.png" ],
+    "error" : null,
+    "createdAt" : "2026-12-03T09:08:27.155105Z",
+    "updatedAt" : "2026-12-03T09:08:33.544390Z"
+  }, {
+    "id" : "8faebf67e2af4a36aac0e1cb4a6fd552",
+    "type" : "IMAGE",
+    "provider" : "siliconflow",
+    "model" : "Kwai-Kolors/Kolors",
+    "prompt" : "一颗巨大的燃烧陨石拖着长长的火焰与碎片尾迹从天而降，正猛烈撞击在一座未来感十足的地下地铁站入口，撞击瞬间爆发出耀眼冲击波与碎石飞溅，地铁站建筑呈现金属质感与蓝色霓虹灯带，科幻风格，赛博朋克色调，强烈明暗对比，主体居中构图，仰视视角凸显撞击的震撼感，光线以陨石火光的橙红与科技蓝霓虹交织，营造高科技与灾难并存的视觉冲击",
+    "providerTaskId" : null,
+    "status" : "SUCCEEDED",
+    "urls" : [ "http://localhost:9876/files/media/images/20261203/72aa2abee14b426c98aecd58df7e2470.png" ],
+    "error" : null,
+    "createdAt" : "2026-12-03T09:09:36.332316Z",
+    "updatedAt" : "2026-12-03T09:09:40.665401Z"
+  } ],
+  "taskUrls" : {
+    "26f8c88472e443e2ba8348808a75055b" : "https://ws-0jp731362r20opgt.cn-beijing.maas.aliyuncs.com/api/v1/tasks/{taskId}",
+    "fe1279abefd54d95ba8ce6e3cdf9d838" : "https://api.agnes-ai.cn/agnesapi?video_id={VIDEO_ID}&model_name=agnes-video-2.5-flash",
+    "004607078596489787a917fa2c2bdab7" : "https://api.agnes-ai.cn/agnesapi?video_id={VIDEO_ID}&model_name=agnes-video-2.5-flash",
+    "8fb24dcde9b44402acb60320fc9f937e" : "https://api.agnes-ai.cn/agnesapi?video_id={VIDEO_ID}&model_name=agnes-video-2.5-flash",
+    "e4ad839440074b4bb9b9d0223fae65be" : "https://api.agnes-ai.cn/agnesapi?video_id={VIDEO_ID}&model_name=agnes-video-2.5-flash",
+    "b4daa8a613cd429294cfe097dafb2e95" : "https://api.agnes-ai.cn/agnesapi?video_id={VIDEO_ID}&model_name=agnes-video-2.5-flash",
+    "febdd233a8a44e49a9c9291069b11635" : "https://api.agnes-ai.cn/agnesapi?video_id={VIDEO_ID}&model_name=agnes-video-2.5-flash",
+    "95f1dae36a4545c1bd890dab9a870c1e" : "https://api.agnes-ai.cn/agnesapi?video_id={VIDEO_ID}&model_name=agnes-video-2.5-flash",
+    "7e23dc77cf214e3faaedcb7ee694eee1" : "https://api.agnes-ai.cn/agnesapi?video_id={VIDEO_ID}&model_name=agnes-video-2.5-flash"
   }
 }

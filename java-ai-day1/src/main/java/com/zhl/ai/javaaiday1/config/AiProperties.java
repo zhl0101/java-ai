@@ -245,5 +245,13 @@ public class AiProperties {
          * 间隔过小会频繁打到厂商并触发频控；前端多标签页轮询也会被这个值合并
          */
         private int minQueryIntervalSeconds = 10;
+        /** 厂商返回队列满 / 限流等临时错误时，首次失败后最多重试的次数（0 关闭） */
+        private int submitRetries = 3;
+        /** 首次重试间隔（毫秒），后续按 2 倍递增 */
+        private long submitRetryDelayMs = 5000;
+        /** 重试仍遇队列满时，任务保持 PENDING 在后台排队重提的最长时长（毫秒），0 表示不排队 */
+        private long queueRetryWindowMs = 600_000;
+        /** 后台排队重提的间隔（毫秒） */
+        private long queueRetryDelayMs = 20_000;
     }
 }

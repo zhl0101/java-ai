@@ -8,6 +8,7 @@ import com.zhl.ai.javaaiday1.model.MediaTask;
 import com.zhl.ai.javaaiday1.model.ProviderResult;
 import com.zhl.ai.javaaiday1.model.TaskStatus;
 import com.zhl.ai.javaaiday1.provider.MediaProviderRegistry;
+import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -27,6 +28,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
 /**
  * @author zhl
@@ -63,6 +67,18 @@ public class MediaTaskService {
     /** 任务记录落盘文件 */
     private final Path taskStoreFile;
 
+    /** 队列繁忙时后台排队重提的任务命令，仅内存保存（服务重启后不再重提） */
+    private final Map<String, MediaCommand> queuedCommands = new ConcurrentHashMap<>();
+
+    /** 后台排队重提调度器：daemon 线程，不阻止应用退出 */
+    private final ScheduledExecutorService queueRetryExecutor;
+
+    /** 排队重提最长等待时长（毫秒），0 表示不排队 */
+    private final long queueRetryWindowMs;
+
+    /** 排队重提间隔（毫秒） */
+    private final long queueRetryDelayMs;
+
     public MediaTaskService(MediaProviderRegistry providerRegistry, MediaStorageService storageService,
                             AiProperties properties, ObjectMapper objectMapper) {
         this.providerRegistry = providerRegistry;
@@ -73,7 +89,20 @@ public class MediaTaskService {
         this.taskStoreFile = Paths.get(properties.getMedia().getTaskStoreDir())
                 .toAbsolutePath().normalize()
                 .resolve("tasks.json");
+        AiProperties.Media media = properties.getMedia();
+        this.queueRetryWindowMs = Math.max(0, media.getQueueRetryWindowMs());
+        this.queueRetryDelayMs = Math.max(1000, media.getQueueRetryDelayMs());
+        this.queueRetryExecutor = Executors.newSingleThreadScheduledExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "media-queue-retry");
+            thread.setDaemon(true);
+            return thread;
+        });
         loadTasks();
+    }
+
+    @PreDestroy
+    void shutdown() {
+        queueRetryExecutor.shutdownNow();
     }
 
     /**
@@ -105,8 +134,99 @@ public class MediaTaskService {
         log.info("提交生成任务 taskId={} provider={} model={} type={} url={}", task.getId(),
                 task.getProvider(), task.getModel(), task.getType(), resolved.target().url());
         ProviderResult result = resolved.provider().submit(resolved.target(), command);
+        if (isQueueBusy(result)) {
+            enqueueRetry(task, command, Instant.now().plusMillis(queueRetryWindowMs));
+            return task;
+        }
         apply(task, resolved, result);
         return task;
+    }
+
+    /**
+     * 厂商队列满 / 限流：任务不判失败，转后台排队重新提交
+     */
+    private boolean isQueueBusy(ProviderResult result) {
+        return result.isRetryable() && result.getStatus() == TaskStatus.FAILED && queueRetryWindowMs > 0;
+    }
+
+    private void enqueueRetry(MediaTask task, MediaCommand command, Instant deadline) {
+        queuedCommands.put(task.getId(), command);
+        task.setStatus(TaskStatus.PENDING);
+        task.setUpdatedAt(Instant.now());
+        task.setError(queueMessage(deadline));
+        persist();
+        log.warn("厂商队列繁忙，任务转入后台排队 taskId={} provider={} 最长等待 {} 秒",
+                task.getId(), task.getProvider(), queueRetryWindowMs / 1000);
+        scheduleRetry(task.getId(), deadline);
+    }
+
+    private void scheduleRetry(String taskId, Instant deadline) {
+        queueRetryExecutor.schedule(() -> retrySubmit(taskId, deadline), queueRetryDelayMs, TimeUnit.MILLISECONDS);
+    }
+
+    /**
+     * 后台重新提交：成功则回到正常状态机，仍队列满且未超时则继续排队
+     */
+    private void retrySubmit(String taskId, Instant deadline) {
+        MediaTask task = tasks.get(taskId);
+        MediaCommand command = queuedCommands.get(taskId);
+        if (task == null || command == null) {
+            queuedCommands.remove(taskId);
+            return;
+        }
+        synchronized (task) {
+            if (task.getStatus().isFinal()) {
+                queuedCommands.remove(taskId);
+                return;
+            }
+            MediaProviderRegistry.Resolved resolved;
+            try {
+                resolved = providerRegistry.resolve(task.getProvider(), task.getType(), task.getModel());
+            } catch (Exception e) {
+                // 厂商被禁用、配置缺失等属于配置错误，直接失败，不必继续排队
+                queuedCommands.remove(taskId);
+                task.setStatus(TaskStatus.FAILED);
+                task.setError("排队重试解析厂商配置失败：" + e.getMessage());
+                task.setUpdatedAt(Instant.now());
+                persist();
+                return;
+            }
+            try {
+                ProviderResult result = resolved.provider().submit(resolved.target(), command);
+                if (result.getStatus() == TaskStatus.FAILED && result.isRetryable()
+                        && Instant.now().isBefore(deadline)) {
+                    task.setUpdatedAt(Instant.now());
+                    task.setError(queueMessage(deadline));
+                    persist();
+                    scheduleRetry(taskId, deadline);
+                    return;
+                }
+                queuedCommands.remove(taskId);
+                if (result.getStatus() != TaskStatus.FAILED) {
+                    task.setError(null);
+                }
+                apply(task, resolved, result);
+            } catch (Exception e) {
+                log.warn("排队重试提交失败 taskId={}：{}", taskId, e.getMessage());
+                if (Instant.now().isBefore(deadline)) {
+                    task.setUpdatedAt(Instant.now());
+                    task.setError("排队重试异常：" + e.getMessage());
+                    persist();
+                    scheduleRetry(taskId, deadline);
+                    return;
+                }
+                queuedCommands.remove(taskId);
+                task.setStatus(TaskStatus.FAILED);
+                task.setError("排队重试失败：" + e.getMessage());
+                task.setUpdatedAt(Instant.now());
+                persist();
+            }
+        }
+    }
+
+    private String queueMessage(Instant deadline) {
+        long remain = Math.max(0, Duration.between(Instant.now(), deadline).toSeconds());
+        return "厂商队列繁忙，正在后台排队重试（剩余等待 " + remain + " 秒）";
     }
 
     /**

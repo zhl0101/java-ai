@@ -15,6 +15,7 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -62,7 +63,7 @@ class OpenAiMediaProviderVideoTest {
                 baseUrl + "/agnesapi?video_id={VIDEO_ID}&model_name={models}",
                 provider, Map.of("size", "720P"));
 
-        OpenAiMediaProvider mediaProvider = new OpenAiMediaProvider(new ObjectMapper(), null);
+        OpenAiMediaProvider mediaProvider = new OpenAiMediaProvider(new ObjectMapper(), null, new AiProperties());
         MediaCommand command = MediaCommand.builder()
                 .type(GenerationType.VIDEO)
                 .model("agnes-video-2.5-flash")
@@ -86,10 +87,50 @@ class OpenAiMediaProviderVideoTest {
         assertTrue(queryUrl.get().contains("model_name=agnes-video-2.5-flash"), queryUrl.get());
     }
 
+    @Test
+    void retryWhenProviderQueueIsFull() throws IOException {
+        AtomicInteger attempts = new AtomicInteger();
+
+        server = HttpServer.create(new InetSocketAddress(0), 0);
+        server.createContext("/v1/videos", exchange -> {
+            if (attempts.incrementAndGet() == 1) {
+                respond(exchange, 429, "{\"error\":{\"message\":\"视频队列已满，请稍后重试\"}}");
+                return;
+            }
+            respond(exchange, "{\"video_id\":\"video_2\",\"status\":\"queued\"}");
+        });
+        server.start();
+
+        String baseUrl = "http://localhost:" + server.getAddress().getPort();
+        AiProperties.Provider provider = new AiProperties.Provider();
+        provider.setApiKey("test-key");
+        MediaTarget target = new MediaTarget(GenerationType.VIDEO, EndpointResolver.PROTOCOL_OPENAI,
+                "agnes-video-2.5-flash", baseUrl + "/v1/videos",
+                baseUrl + "/agnesapi?video_id={VIDEO_ID}", provider, Map.of());
+
+        AiProperties properties = new AiProperties();
+        properties.getMedia().setSubmitRetryDelayMs(10);
+        OpenAiMediaProvider mediaProvider = new OpenAiMediaProvider(new ObjectMapper(), null, properties);
+        MediaCommand command = MediaCommand.builder()
+                .type(GenerationType.VIDEO)
+                .model("agnes-video-2.5-flash")
+                .prompt("一只橘猫在草地上奔跑")
+                .build();
+
+        ProviderResult submitted = mediaProvider.submit(target, command);
+        assertEquals(TaskStatus.PENDING, submitted.getStatus());
+        assertEquals("video_2", submitted.getTaskId());
+        assertEquals(2, attempts.get(), "队列满后应自动重试一次");
+    }
+
     private void respond(com.sun.net.httpserver.HttpExchange exchange, String body) throws IOException {
+        respond(exchange, 200, body);
+    }
+
+    private void respond(com.sun.net.httpserver.HttpExchange exchange, int status, String body) throws IOException {
         byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
         exchange.getResponseHeaders().add("Content-Type", "application/json");
-        exchange.sendResponseHeaders(200, bytes.length);
+        exchange.sendResponseHeaders(status, bytes.length);
         exchange.getResponseBody().write(bytes);
         exchange.close();
     }

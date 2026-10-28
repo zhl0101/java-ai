@@ -1,13 +1,20 @@
 spring:
   ai:
+    # ⚠️ 这一段只服务于 RagService 用到的 EmbeddingModel（DashScope 自动配置）。
+    # 对话不再走 DashScopeChatModel：该 starter 固定使用 DashScope 原生协议
+    # （/api/v1/services/aigc/text-generation/generation），把 Agnes 的 key 发到阿里云 DashScope 会返回 HTTP 401 InvalidApiKey。
+    # 全局 ChatClient 见 ToolConfig.java，按 app.ai.providers.<默认厂商>.chat（OpenAI 兼容协议）构建。
     dashscope:
-      api-key: ${DASHSCOPE_API_KEY:sk-ws-H.YHMMHYM.Vi8C.MEUCIQC7Rh9gT--dSC3r4ZULLcuM9iaJZ852KiCDLN73tY3KNQIgOOW53dalCSdBn3eSbmMXcNuPtPnPi8kNBIw-f37txNc}
+      base-url: ${AGENS_BASE_URL:https://api.agnes-ai.cn}
+      api-key: ${DASHSCOPE_API_KEY:sk-7Wui4OU6X3GGm9pX1p138BFrf3uuXkjVt32siGDXkzZlttBq}
       chat:
         options:
-          model: deepseek-v4.1-flash-1017
+          model: agnes-3.0-flash
       embedding:
         options:
-          model: deepseek-v4.1-flash-1017           # 阿里百炼的 Embedding 模型，用于向量化
+          # 注意：需填厂商真正的 embedding 模型；用对话模型（如 agnes-3.0-flash）调 /v1/embeddings 会被厂商拒绝，
+          # RAG 只在 RagService 中被 try/catch 兜底，不会阻塞启动
+          model: agnes-3.0-flash           # 阿里百炼的 Embedding 模型，用于向量化
       # ⚠️ 超时配置请勿在此处设置，connection-timeout / read-timeout / write-timeout
       # 不是 DashScope 自动配置支持的属性，设置了也不会生效。
       # 超时配置请参见 HttpClientConfig.java 中通过自定义 RestClient.Builder 实现
@@ -54,37 +61,40 @@ app:
       task-store-dir: ./tasks                 # 生成任务记录目录（勿放在 storage-dir 下，避免被 /files/** 直接访问）
       url-prefix: /files                      # 静态资源访问前缀，对应 {public-base-url}/files/**
       image-source-mode: base64               # 上传图片传给厂商的方式：base64（本地开发）| url（需公网可访问）
+      # 同一任务向厂商查询状态的最小间隔（秒）：视频排队 + 生成常需 5~10 分钟，
+      # 间隔太小会频繁打到厂商并触发「查询过于频繁」；前端高频/多标签页轮询也会被这个值合并
+      min-query-interval-seconds: 10
     providers:
       # ---------------- 阿里百炼 MaaS 专属实例：同一厂商的多种接口，地址各不相同 ----------------
-      alibianlian:
-        enabled: false
-        api-key: ${DASHSCOPE_API_KEY:sk-ws-H.YHMMHYM.Vi8C.MEUCIQC7Rh9gT--dSC3r4ZULLcuM9iaJZ852KiCDLN73tY3KNQIgOOW53dalCSdBn3eSbmMXcNuPtPnPi8kNBIw-f37txNc}
-        base-url: https://ws-0jp731362r20opgt.cn-beijing.maas.aliyuncs.com
-        default-protocol: alibianlian          # 自定义协议名：生成能力按 path 自动推断，无需逐项声明
-        chat:                                  # 文本接口①：Chat Completions
-          path: /compatible-mode/v1/chat/completions
-          default-model: deepseek-v4.1-flash-1017
-          models: [ deepseek-v4.1-flash-1017]
-        responses:                             # 文本接口②：Responses API
-          path: /compatible-mode/v1/responses
-          default-model: deepseek-v4.1-flash-1017
-          models: [ deepseek-v4.1-flash-1017]
-        messages:                              # 文本接口③：Messages API（Anthropic 协议）
-          path: /compatible-mode/v1/messages
-          default-model: deepseek-v4.1-flash-1017
-          models: [ deepseek-v4.1-flash-1017]
-        image:                                 # 出图：兼容模式 images 接口（path 无 /aigc/，自动用 openai 兼容协议）
-          path: /compatible-mode/v1/images/generations
-          default-model: qwen-image-3.0
-          models: [ qwen-image-2.1-pro, qwen-image-3.0, qwen-image-3.0-pro ]
-          # edit:                                # 若该网关支持图生图（P图），取消注释
-          #   model: qwen-image-2.1-pro
-          #   path: /compatible-mode/v1/images/edits
-        video:                                 # 出视频：原生异步任务接口（path 含 /aigc/，自动用 dashscope 协议）
-          path: /api/v1/services/aigc/video-generation/video-synthesis
-          task-path: /api/v1/tasks/{taskId}
-          default-model: wan3.0-video-prime
-          models: [ wan3.0-video-prime ]
+#      alibianlian:
+#        enabled: false
+#        api-key: ${DASHSCOPE_API_KEY:sk-ws-H.YHMMHYM.Vi8C.MEUCIQC7Rh9gT--dSC3r4ZULLcuM9iaJZ852KiCDLN73tY3KNQIgOOW53dalCSdBn3eSbmMXcNuPtPnPi8kNBIw-f37txNc}
+#        base-url: https://ws-0jp731362r20opgt.cn-beijing.maas.aliyuncs.com
+#        default-protocol: alibianlian          # 自定义协议名：生成能力按 path 自动推断，无需逐项声明
+#        chat:                                  # 文本接口①：Chat Completions
+#          path: /compatible-mode/v1/chat/completions
+#          default-model: deepseek-v4.1-flash-1017
+#          models: [ deepseek-v4.1-flash-1017]
+#        responses:                             # 文本接口②：Responses API
+#          path: /compatible-mode/v1/responses
+#          default-model: deepseek-v4.1-flash-1017
+#          models: [ deepseek-v4.1-flash-1017]
+#        messages:                              # 文本接口③：Messages API（Anthropic 协议）
+#          path: /compatible-mode/v1/messages
+#          default-model: deepseek-v4.1-flash-1017
+#          models: [ deepseek-v4.1-flash-1017]
+#        image:                                 # 出图：兼容模式 images 接口（path 无 /aigc/，自动用 openai 兼容协议）
+#          path: /compatible-mode/v1/images/generations
+#          default-model: qwen-image-3.0
+#          models: [ qwen-image-2.1-pro, qwen-image-3.0, qwen-image-3.0-pro ]
+#          # edit:                                # 若该网关支持图生图（P图），取消注释
+#          #   model: qwen-image-2.1-pro
+#          #   path: /compatible-mode/v1/images/edits
+#        video:                                 # 出视频：原生异步任务接口（path 含 /aigc/，自动用 dashscope 协议）
+#          path: /api/v1/services/aigc/video-generation/video-synthesis
+#          task-path: /api/v1/tasks/{taskId}
+#          default-model: wan3.0-video-prime
+#          models: [ wan3.0-video-prime ]
           # image-to-video:
           #   model: wan2.1-i2v-turbo
           # edit:

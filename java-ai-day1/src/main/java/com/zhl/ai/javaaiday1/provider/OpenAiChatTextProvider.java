@@ -61,10 +61,14 @@ public class OpenAiChatTextProvider implements TextProvider {
 
     private ChatClient client(TextTarget target) {
         String cacheKey = target.url() + "::" + target.model();
-        return cache.computeIfAbsent(cacheKey, key -> build(target));
+        return cache.computeIfAbsent(cacheKey, key -> builder(target).build());
     }
 
-    private ChatClient build(TextTarget target) {
+    /**
+     * 按解析出的文本目标构建 ChatClient.Builder，供需要自定义默认配置（系统提示词、工具回调、记忆等）的场景复用；
+     * 调用方自行 build()，避免与缓存中的无状态 ChatClient 混用
+     */
+    public ChatClient.Builder builder(TextTarget target) {
         EndpointResolver.SplitUrl split = resolver.split(target.url());
 
         HttpClient httpClient = HttpClient.newBuilder()
@@ -89,6 +93,6 @@ public class OpenAiChatTextProvider implements TextProvider {
                 .build();
 
         log.info("已创建对话客户端：{} model={}", split.origin() + split.path(), target.model());
-        return ChatClient.builder(chatModel).build();
+        return ChatClient.builder(chatModel);
     }
 }

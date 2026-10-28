@@ -51,6 +51,13 @@ public class OpenAiMediaProvider implements MediaProvider {
     private static final int DEFAULT_VIDEO_SECONDS = 5;
     /** 支持的画幅比例，用于从「宽*高」就近推导 aspect_ratio */
     private static final List<String> ASPECT_RATIOS = List.of("21:9", "16:9", "4:3", "1:1", "3:4", "9:16");
+    /** 提交失败时的重试策略：厂商队列满 / 限流属于瞬时错误，退避后有限次重试，避免一次抖动就浪费整次生成 */
+    private static final int SUBMIT_MAX_ATTEMPTS = 3;
+    private static final long SUBMIT_RETRY_DELAY_MS = 2000L;
+    /** 瞬时错误关键词：目标厂商（如 Agnes）在队列满 / 查得大勤时只返回自然语言提示，只能按文案识别 */
+    private static final List<String> RETRYABLE_HINTS = List.of(
+            "队列已满", "频繁", "稍后重试", "拥挤", "too many requests", "rate limit",
+            "queue", "busy", "timeout", "temporarily");
 
     private final ObjectMapper objectMapper;
     private final MediaStorageService storageService;
@@ -84,26 +91,34 @@ public class OpenAiMediaProvider implements MediaProvider {
             return ProviderResult.failure("缺少请求地址，请在配置中补充 base-url / path");
         }
 
-        try {
-            if (target.type().isVideo()) {
-                return submitVideo(target, command);
-            }
-            JsonNode response = command.getType() == GenerationType.IMAGE
-                    ? generateImage(target.url(), target, command)
-                    : editImage(target.url(), target, command);
+        for (int attempt = 1; ; attempt++) {
+            try {
+                if (target.type().isVideo()) {
+                    return submitVideo(target, command);
+                }
+                JsonNode response = command.getType() == GenerationType.IMAGE
+                        ? generateImage(target.url(), target, command)
+                        : editImage(target.url(), target, command);
 
-            List<String> urls = parseImages(response);
-            if (urls.isEmpty()) {
-                return ProviderResult.failure("厂商未返回图片数据，响应：" + response);
+                List<String> urls = parseImages(response);
+                if (urls.isEmpty()) {
+                    return ProviderResult.failure("厂商未返回图片数据，响应：" + response);
+                }
+                return ProviderResult.success(urls);
+            } catch (RestClientResponseException e) {
+                String message = extractErrorMessage(e.getResponseBodyAsString(), e.getMessage());
+                if (attempt < SUBMIT_MAX_ATTEMPTS && isRetryable(e.getStatusCode().value(), message)) {
+                    log.warn("提交失败（第 {}/{} 次），{} ms 后重试：{}",
+                            attempt, SUBMIT_MAX_ATTEMPTS, SUBMIT_RETRY_DELAY_MS * attempt, message);
+                    sleepQuietly(SUBMIT_RETRY_DELAY_MS * attempt);
+                    continue;
+                }
+                log.warn("OpenAI 兼容接口调用失败：{}", message);
+                return ProviderResult.failure(message);
+            } catch (Exception e) {
+                log.error("OpenAI 兼容接口调用异常", e);
+                return ProviderResult.failure("调用生成接口失败：" + e.getMessage());
             }
-            return ProviderResult.success(urls);
-        } catch (RestClientResponseException e) {
-            String message = extractErrorMessage(e.getResponseBodyAsString(), e.getMessage());
-            log.warn("OpenAI 兼容接口调用失败：{}", message);
-            return ProviderResult.failure(message);
-        } catch (Exception e) {
-            log.error("OpenAI 兼容接口调用异常", e);
-            return ProviderResult.failure("调用生成接口失败：" + e.getMessage());
         }
     }
 
@@ -155,10 +170,17 @@ public class OpenAiMediaProvider implements MediaProvider {
                     .urls(new ArrayList<>())
                     .build();
         } catch (RestClientResponseException e) {
-            return ProviderResult.failure(extractErrorMessage(e.getResponseBodyAsString(), e.getMessage()));
+            String message = extractErrorMessage(e.getResponseBodyAsString(), e.getMessage());
+            // 查询频控 / 网关 5xx 是瞬时错误：保持任务非终态，交给后续轮询重试
+            if (isRetryable(e.getStatusCode().value(), message)) {
+                log.warn("查询任务状态遇瞬时错误，稍后重试 taskId={}：{}", providerTaskId, message);
+                return ProviderResult.retryable(providerTaskId, message);
+            }
+            return ProviderResult.failure(message);
         } catch (Exception e) {
-            log.error("查询视频任务失败", e);
-            return ProviderResult.failure("查询视频任务失败：" + e.getMessage());
+            // 网络抖动同理：一次超时不应把仍在生成的任务判成失败
+            log.warn("查询视频任务失败，稍后重试 taskId={}：{}", providerTaskId, e.getMessage());
+            return ProviderResult.retryable(providerTaskId, "查询视频任务失败：" + e.getMessage());
         }
     }
 
@@ -177,6 +199,7 @@ public class OpenAiMediaProvider implements MediaProvider {
                 .retrieve()
                 .body(JsonNode.class);
 
+        log.info("请求 OpenAI 兼容视频生成：{} model={} type={} response={}", target.url(), command.getModel(), command.getType(), response);
         if (response == null) {
             return ProviderResult.failure("视频接口返回空响应");
         }
@@ -192,7 +215,7 @@ public class OpenAiMediaProvider implements MediaProvider {
         if (!StringUtils.hasText(taskId)) {
             return ProviderResult.failure("视频接口未返回 video_id / task_id，响应：" + response);
         }
-        log.info("视频任务提交成功 taskId={} model={} type={}", taskId, command.getModel(), command.getType());
+        log.info("视频任务提交成功 taskId={} video_id={} model={} type={}", taskId, textOf(response, "video_id"), command.getModel(), command.getType());
         return ProviderResult.pending(taskId);
     }
 
@@ -243,6 +266,28 @@ public class OpenAiMediaProvider implements MediaProvider {
 
     private boolean isCompleted(String lowerStatus) {
         return lowerStatus.equals("completed") || lowerStatus.equals("succeeded") || lowerStatus.equals("success");
+    }
+
+    /**
+     * 是否属于可重试的瞬时错误：限流与网关临时不可用，或厂商用自然语言返回的排队/频控提示
+     */
+    private boolean isRetryable(Integer httpStatus, String message) {
+        if (httpStatus != null && (httpStatus == 429 || httpStatus >= 500)) {
+            return true;
+        }
+        if (!StringUtils.hasText(message)) {
+            return false;
+        }
+        String lower = message.toLowerCase(Locale.ROOT);
+        return RETRYABLE_HINTS.stream().anyMatch(lower::contains);
+    }
+
+    private void sleepQuietly(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private boolean isFailed(String lowerStatus) {

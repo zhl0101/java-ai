@@ -47,4 +47,17 @@ public class ProviderResult {
                 .error(error)
                 .build();
     }
+
+    /**
+     * 瞬时失败（厂商限流、队列满、网络抖动）：status 为空表示「本次查询未拿到确定状态」，
+     * 调用方应保留任务原有状态并在下次轮询重试，不要当成 FAILED
+     */
+    public static ProviderResult retryable(String taskId, String error) {
+        return ProviderResult.builder()
+                .taskId(taskId)
+                .status(null)
+                .urls(new ArrayList<>())
+                .error(error)
+                .build();
+    }
 }

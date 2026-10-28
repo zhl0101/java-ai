@@ -17,6 +17,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -41,7 +42,17 @@ public class MediaTaskService {
     /** 本地最多保留的任务条数，超出后淘汰创建时间最早的已结束任务 */
     private static final int MAX_HISTORY = 200;
 
+    /**
+     * 同一任务向厂商查询的最小间隔：前端轮询、多标签页同时轮询都合并为一次厂商请求，
+     * 否则会触发厂商的「查询过于频繁」频控；实测视频任务排队 + 生成总耗时 7 分钟以上，
+     * 因此默认放到 10 秒（可通过 app.ai.media.min-query-interval-seconds 调整）
+     */
+    private final Duration minQueryInterval;
+
     private final Map<String, MediaTask> tasks = new ConcurrentHashMap<>();
+
+    /** 每个任务上一次向厂商发起查询的时间，用于轮询节流 */
+    private final Map<String, Instant> lastQueryAt = new ConcurrentHashMap<>();
 
     private final MediaProviderRegistry providerRegistry;
 
@@ -57,6 +68,8 @@ public class MediaTaskService {
         this.providerRegistry = providerRegistry;
         this.storageService = storageService;
         this.objectMapper = objectMapper;
+        this.minQueryInterval = Duration.ofSeconds(
+                Math.max(1, properties.getMedia().getMinQueryIntervalSeconds()));
         this.taskStoreFile = Paths.get(properties.getMedia().getTaskStoreDir())
                 .toAbsolutePath().normalize()
                 .resolve("tasks.json");
@@ -167,7 +180,8 @@ public class MediaTaskService {
             }
             Files.createDirectories(taskStoreFile.getParent());
             Path tmp = taskStoreFile.resolveSibling(taskStoreFile.getFileName() + ".tmp");
-            objectMapper.writeValue(tmp.toFile(), new StoredTasks(snapshot, taskUrls));
+            // 美化输出：任务记录是给人排查用的，压成一行既不便于阅读也不便于 diff
+            objectMapper.writerWithDefaultPrettyPrinter().writeValue(tmp.toFile(), new StoredTasks(snapshot, taskUrls));
             Files.move(tmp, taskStoreFile, StandardCopyOption.REPLACE_EXISTING);
         } catch (Exception e) {
             log.warn("保存生成任务记录失败：{}", e.getMessage());
@@ -191,6 +205,7 @@ public class MediaTaskService {
                 break;
             }
             tasks.remove(task.getId());
+            lastQueryAt.remove(task.getId());
         }
     }
 
@@ -199,6 +214,13 @@ public class MediaTaskService {
             if (task.getStatus().isFinal()) {
                 return;
             }
+            Instant now = Instant.now();
+            Instant last = lastQueryAt.get(task.getId());
+            if (last != null && now.isBefore(last.plus(minQueryInterval))) {
+                // 距上次查询不足最小间隔：直接返回本地缓存的状态，避免把厂商频控打满
+                return;
+            }
+            lastQueryAt.put(task.getId(), now);
             try {
                 MediaProviderRegistry.Resolved resolved = providerRegistry.resolve(
                         task.getProvider(), task.getType(), task.getModel());
@@ -219,17 +241,36 @@ public class MediaTaskService {
         if (StringUtils.hasText(result.getTaskId())) {
             task.setProviderTaskId(result.getTaskId());
         }
-        TaskStatus status = result.getStatus() == null ? TaskStatus.FAILED : result.getStatus();
+        if (result.getStatus() == null) {
+            if (!StringUtils.hasText(task.getProviderTaskId())) {
+                // 还没拿到厂商任务号就失败，后续无从重试，只能如实置为失败
+                task.setStatus(TaskStatus.FAILED);
+                task.setError(result.getError() == null ? "生成失败" : result.getError());
+                log.warn("任务失败 taskId={} provider={}：{}", task.getId(), task.getProvider(), task.getError());
+                persist();
+                return;
+            }
+            // 瞬时失败（厂商限流 / 队列满 / 网络抖动）：保持原状态并只记录提示，
+            // 否则一次「查询过于频繁」就会把仍在生成的任务判成 FAILED，之后再也不轮询
+            log.warn("任务状态本次未刷新 taskId={} provider={}：{}",
+                    task.getId(), task.getProvider(), result.getError());
+            task.setError(result.getError());
+            persist();
+            return;
+        }
+        TaskStatus status = result.getStatus();
         switch (status) {
             case SUCCEEDED -> {
                 task.setUrls(storageService.persistAll(result.getUrls(), task.getType()));
                 task.setStatus(TaskStatus.SUCCEEDED);
                 task.setError(null);
+                lastQueryAt.remove(task.getId());
                 log.info("任务完成 taskId={} 结果数={}", task.getId(), task.getUrls().size());
             }
             case FAILED -> {
                 task.setStatus(TaskStatus.FAILED);
                 task.setError(result.getError() == null ? "生成失败" : result.getError());
+                lastQueryAt.remove(task.getId());
                 log.warn("任务失败 taskId={} provider={}：{}", task.getId(), task.getProvider(), task.getError());
             }
             default -> task.setStatus(status);

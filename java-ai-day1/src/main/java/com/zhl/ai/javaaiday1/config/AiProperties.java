@@ -240,5 +240,10 @@ public class AiProperties {
         private String urlPrefix = "/files";
         /** 上传图片传给厂商的方式：base64（本地开发）| url（需要公网可访问） */
         private String imageSourceMode = "base64";
+        /**
+         * 同一任务向厂商查询状态的最小间隔（秒）。实测视频任务排队 + 生成常需 5~10 分钟，
+         * 间隔过小会频繁打到厂商并触发频控；前端多标签页轮询也会被这个值合并
+         */
+        private int minQueryIntervalSeconds = 10;
     }
 }

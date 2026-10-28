@@ -285,12 +285,23 @@
         return text.replace(/[&<>"']/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[ch]));
     }
 
+    // 实测视频任务：排队约 5 分钟 + 生成约 2.5 分钟，单次总耗时 7 分钟以上，排队高峰会更久。
+    // 因此轮询间隔按经过时间逐步放宽，最长等 45 分钟；服务端还有最小查询间隔节流兜底
+    const POLL_TIMEOUT_MS = 45 * 60 * 1000;
+
+    function pollInterval(elapsed) {
+        if (elapsed < 60000) return 5000;      // 刚提交：先快速确认已入队
+        if (elapsed < 180000) return 10000;
+        return 15000;                          // 排队 / 生成阶段：15 秒一次足够
+    }
+
     async function poll(taskId) {
         if (polling.has(taskId)) return;
         polling.add(taskId);
+        const startedAt = Date.now();
         try {
-            for (let i = 0; i < 200; i++) {
-                await new Promise(resolve => setTimeout(resolve, 3000));
+            while (Date.now() - startedAt < POLL_TIMEOUT_MS) {
+                await new Promise(resolve => setTimeout(resolve, pollInterval(Date.now() - startedAt)));
                 const response = await fetch('/ai/generate/tasks/' + taskId);
                 // 任务不存在（服务重启且记录已清理）时停止轮询，避免无效请求
                 if (!response.ok) return;
